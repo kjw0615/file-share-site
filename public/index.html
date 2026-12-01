@@ -44,8 +44,10 @@
 const list = document.getElementById('list');
 const crumb = document.getElementById('crumb');
 const q = document.getElementById('q');
-let files = [];
-let cur = [];           // 현재 폴더 경로 (배열)
+const slug = decodeURIComponent(location.pathname.split('/')[1] || '');
+let cur = [];
+let data = { folders: [], files: [] };
+let seq = 0;
 
 const fmtSize = n => {
   const u = ['B','KB','MB','GB']; let i = 0;
@@ -57,6 +59,7 @@ const readHash = () => {
   catch { return []; }
 };
 const go = parts => { location.hash = parts.map(encodeURIComponent).join('/'); };
+const message = t => { list.replaceChildren(); const li = document.createElement('li'); li.className = 'empty'; li.textContent = t; list.append(li); };
 
 function renderCrumb() {
   crumb.replaceChildren();
@@ -65,35 +68,17 @@ function renderCrumb() {
     if (last) { const s = document.createElement('span'); s.className = 'cur'; s.textContent = label; crumb.append(s); return; }
     const a = document.createElement('a'); a.href = '#' + parts.map(encodeURIComponent).join('/'); a.textContent = label; crumb.append(a);
   };
-  add('🏠 홈', [], cur.length === 0);
+  add('📁 ' + slug, [], cur.length === 0);
   cur.forEach((p, i) => add(p, cur.slice(0, i + 1), i === cur.length - 1));
 }
 
 function render() {
-  cur = readHash();
-  renderCrumb();
   const k = q.value.trim().toLowerCase();
-  const prefix = cur.length ? cur.join('/') + '/' : '';
-  const folders = new Set(), here = [];
-  for (const f of files) {
-    if (!f.path.startsWith(prefix)) continue;
-    const rest = f.path.slice(prefix.length);
-    const i = rest.indexOf('/');
-    if (i < 0) here.push({ ...f, base: rest });
-    else folders.add(rest.slice(0, i));
-  }
-  list.replaceChildren();
   const rows = [];
-  for (const d of [...folders].sort((a, b) => a.localeCompare(b, 'ko'))) if (d.toLowerCase().includes(k)) rows.push({ d });
-  for (const f of here) if (f.base.toLowerCase().includes(k)) rows.push({ f });
-
-  if (!rows.length) {
-    const li = document.createElement('li');
-    li.className = 'empty';
-    li.textContent = k ? '검색 결과가 없습니다.' : (files.length ? '비어 있는 폴더입니다.' : '공유된 파일이 없습니다.');
-    list.append(li);
-    return;
-  }
+  for (const d of data.folders) if (d.toLowerCase().includes(k)) rows.push({ d });
+  for (const f of data.files) if (f.name.toLowerCase().includes(k)) rows.push({ f });
+  if (!rows.length) return message(k ? '검색 결과가 없습니다.' : '비어 있는 폴더입니다.');
+  list.replaceChildren();
   for (const r of rows) {
     const li = document.createElement('li');
     const name = document.createElement('span'); name.className = 'name';
@@ -103,22 +88,42 @@ function render() {
       li.append(name);
       li.addEventListener('click', () => go([...cur, r.d]));
     } else {
-      const f = r.f;
-      name.textContent = f.base;
-      const meta = document.createElement('span'); meta.className = 'meta'; meta.textContent = fmtSize(f.size);
+      name.textContent = r.f.name;
+      const meta = document.createElement('span'); meta.className = 'meta'; meta.textContent = fmtSize(r.f.size);
       const a = document.createElement('a'); a.className = 'btn'; a.textContent = '다운로드';
-      a.href = '공유폴더/' + f.path.split('/').map(encodeURIComponent).join('/'); a.download = f.base;
+      a.href = '/api/dl?id=' + encodeURIComponent(r.f.id);
       li.append(name, meta, a);
     }
     list.append(li);
   }
 }
 
+async function load() {
+  cur = readHash();
+  renderCrumb();
+  q.value = '';
+  const my = ++seq;
+  message('불러오는 중…');
+  try {
+    const r = await fetch('/api/list?slug=' + encodeURIComponent(slug) + '&path=' + encodeURIComponent(cur.join('/')));
+    if (my !== seq) return;
+    if (r.status === 404) return message('존재하지 않는 폴더입니다.');
+    if (!r.ok) return message('목록을 불러오지 못했습니다.');
+    data = await r.json();
+    render();
+  } catch (e) { if (my === seq) message('목록을 불러오지 못했습니다.'); }
+}
+
 q.addEventListener('input', render);
-window.addEventListener('hashchange', () => { q.value = ''; render(); });
-fetch('files.json', { cache: 'no-cache' })
-  .then(r => r.json()).then(d => { files = d; render(); })
-  .catch(() => { list.innerHTML = '<li class="empty">파일 목록을 불러오지 못했습니다.</li>'; });
+if (!slug) {
+  document.querySelector('.sub').textContent = '';
+  crumb.remove(); q.remove();
+  message('주소 뒤에 폴더 이름을 붙여서 접속하세요. 예) /shi1');
+} else {
+  document.title = slug + ' - 파일 공유';
+  window.addEventListener('hashchange', load);
+  load();
+}
 </script>
 </body>
 </html>
