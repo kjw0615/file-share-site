@@ -5,80 +5,117 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>파일 공유</title>
 <style>
-  :root { --bg:#f6f7f9; --card:#fff; --text:#1c1f24; --muted:#6b7280; --accent:#2563eb; --line:#e5e7eb; }
+  :root { --bg:#f6f7f9; --card:#fff; --text:#1c1f24; --muted:#6b7280; --accent:#2563eb; --line:#e5e7eb; --hover:#f0f4ff; }
   @media (prefers-color-scheme: dark) {
-    :root { --bg:#111317; --card:#1b1e24; --text:#e8eaed; --muted:#9aa0a6; --accent:#60a5fa; --line:#2a2e36; }
+    :root { --bg:#111317; --card:#1b1e24; --text:#e8eaed; --muted:#9aa0a6; --accent:#60a5fa; --line:#2a2e36; --hover:#222833; }
   }
   * { box-sizing: border-box; }
   body { margin:0; background:var(--bg); color:var(--text); font-family:system-ui,-apple-system,"Malgun Gothic",sans-serif; }
   main { max-width:760px; margin:0 auto; padding:32px 16px; }
   h1 { font-size:1.5rem; margin:0 0 4px; }
-  p.sub { color:var(--muted); margin:0 0 20px; }
+  p.sub { color:var(--muted); margin:0 0 16px; }
+  nav { display:flex; flex-wrap:wrap; align-items:center; gap:4px; margin-bottom:12px; font-size:.95rem; }
+  nav a { color:var(--accent); text-decoration:none; }
+  nav a:hover { text-decoration:underline; }
+  nav .cur { font-weight:600; }
+  nav .sep { color:var(--muted); }
   input { width:100%; padding:10px 12px; border:1px solid var(--line); border-radius:8px; background:var(--card); color:var(--text); font-size:1rem; margin-bottom:12px; }
   ul { list-style:none; margin:0; padding:0; background:var(--card); border:1px solid var(--line); border-radius:10px; overflow:hidden; }
   li { display:flex; align-items:center; gap:12px; padding:12px 16px; border-bottom:1px solid var(--line); }
   li:last-child { border-bottom:0; }
+  li.folder { cursor:pointer; }
+  li.folder:hover { background:var(--hover); }
   .name { flex:1; min-width:0; overflow-wrap:anywhere; }
   .meta { color:var(--muted); font-size:.85rem; white-space:nowrap; }
   a.btn { background:var(--accent); color:#fff; text-decoration:none; padding:7px 14px; border-radius:6px; font-size:.9rem; white-space:nowrap; }
-  li.dir { background:var(--bg); font-weight:600; font-size:.9rem; }
-  .empty { padding:32px; text-align:center; color:var(--muted); }
+  .empty { padding:32px; text-align:center; color:var(--muted); justify-content:center; }
   @media (max-width:520px){ li{flex-wrap:wrap} .meta{order:3; width:100%} }
 </style>
 </head>
 <body>
 <main>
   <h1>📁 파일 공유</h1>
-  <p class="sub">원하는 파일의 다운로드 버튼을 누르세요.</p>
-  <input id="q" type="search" placeholder="파일 검색…" autocomplete="off">
+  <p class="sub">폴더를 눌러 들어가고, 파일은 다운로드 버튼을 누르세요.</p>
+  <nav id="crumb"></nav>
+  <input id="q" type="search" placeholder="현재 폴더에서 검색…" autocomplete="off">
   <ul id="list"></ul>
 </main>
 <script>
 const list = document.getElementById('list');
+const crumb = document.getElementById('crumb');
 const q = document.getElementById('q');
 let files = [];
+let cur = [];           // 현재 폴더 경로 (배열)
 
 const fmtSize = n => {
   const u = ['B','KB','MB','GB']; let i = 0;
   while (n >= 1024 && i < u.length - 1) { n /= 1024; i++; }
   return (i ? n.toFixed(1) : n) + ' ' + u[i];
 };
+const readHash = () => {
+  try { return decodeURIComponent(location.hash.slice(1)).split('/').filter(Boolean); }
+  catch { return []; }
+};
+const go = parts => { location.hash = parts.map(encodeURIComponent).join('/'); };
+
+function renderCrumb() {
+  crumb.replaceChildren();
+  const add = (label, parts, last) => {
+    if (crumb.childNodes.length) { const s = document.createElement('span'); s.className = 'sep'; s.textContent = '›'; crumb.append(s); }
+    if (last) { const s = document.createElement('span'); s.className = 'cur'; s.textContent = label; crumb.append(s); return; }
+    const a = document.createElement('a'); a.href = '#' + parts.map(encodeURIComponent).join('/'); a.textContent = label; crumb.append(a);
+  };
+  add('🏠 홈', [], cur.length === 0);
+  cur.forEach((p, i) => add(p, cur.slice(0, i + 1), i === cur.length - 1));
+}
 
 function render() {
+  cur = readHash();
+  renderCrumb();
   const k = q.value.trim().toLowerCase();
-  const rows = files.filter(f => f.path.toLowerCase().includes(k));
+  const prefix = cur.length ? cur.join('/') + '/' : '';
+  const folders = new Set(), here = [];
+  for (const f of files) {
+    if (!f.path.startsWith(prefix)) continue;
+    const rest = f.path.slice(prefix.length);
+    const i = rest.indexOf('/');
+    if (i < 0) here.push({ ...f, base: rest });
+    else folders.add(rest.slice(0, i));
+  }
   list.replaceChildren();
+  const rows = [];
+  for (const d of [...folders].sort((a, b) => a.localeCompare(b, 'ko'))) if (d.toLowerCase().includes(k)) rows.push({ d });
+  for (const f of here) if (f.base.toLowerCase().includes(k)) rows.push({ f });
+
   if (!rows.length) {
     const li = document.createElement('li');
     li.className = 'empty';
-    li.textContent = files.length ? '검색 결과가 없습니다.' : '공유된 파일이 없습니다.';
+    li.textContent = k ? '검색 결과가 없습니다.' : (files.length ? '비어 있는 폴더입니다.' : '공유된 파일이 없습니다.');
     list.append(li);
     return;
   }
-  let lastDir = null;
-  for (const f of rows) {
-    const i = f.path.lastIndexOf('/');
-    const dir = i < 0 ? '' : f.path.slice(0, i);
-    const base = f.path.slice(i + 1);
-    if (dir !== lastDir) {
-      lastDir = dir;
-      if (dir) {
-        const h = document.createElement('li');
-        h.className = 'dir'; h.textContent = '📂 ' + dir;
-        list.append(h);
-      }
-    }
+  for (const r of rows) {
     const li = document.createElement('li');
-    const name = document.createElement('span'); name.className = 'name'; name.textContent = base;
-    const meta = document.createElement('span'); meta.className = 'meta'; meta.textContent = fmtSize(f.size);
-    const a = document.createElement('a'); a.className = 'btn'; a.textContent = '다운로드';
-    a.href = '공유폴더/' + f.path.split('/').map(encodeURIComponent).join('/'); a.download = base;
-    li.append(name, meta, a);
+    const name = document.createElement('span'); name.className = 'name';
+    if (r.d) {
+      li.className = 'folder';
+      name.textContent = '📂 ' + r.d;
+      li.append(name);
+      li.addEventListener('click', () => go([...cur, r.d]));
+    } else {
+      const f = r.f;
+      name.textContent = f.base;
+      const meta = document.createElement('span'); meta.className = 'meta'; meta.textContent = fmtSize(f.size);
+      const a = document.createElement('a'); a.className = 'btn'; a.textContent = '다운로드';
+      a.href = '공유폴더/' + f.path.split('/').map(encodeURIComponent).join('/'); a.download = f.base;
+      li.append(name, meta, a);
+    }
     list.append(li);
   }
 }
 
 q.addEventListener('input', render);
+window.addEventListener('hashchange', () => { q.value = ''; render(); });
 fetch('files.json', { cache: 'no-cache' })
   .then(r => r.json()).then(d => { files = d; render(); })
   .catch(() => { list.innerHTML = '<li class="empty">파일 목록을 불러오지 못했습니다.</li>'; });
