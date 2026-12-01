@@ -21,6 +21,7 @@
   .name { flex:1; min-width:0; overflow-wrap:anywhere; }
   .meta { color:var(--muted); font-size:.85rem; white-space:nowrap; }
   a.btn { background:var(--accent); color:#fff; text-decoration:none; padding:7px 14px; border-radius:6px; font-size:.9rem; white-space:nowrap; }
+  li.dir { background:var(--bg); font-weight:600; font-size:.9rem; }
   .empty { padding:32px; text-align:center; color:var(--muted); }
   @media (max-width:520px){ li{flex-wrap:wrap} .meta{order:3; width:100%} }
 </style>
@@ -45,7 +46,7 @@ const fmtSize = n => {
 
 function render() {
   const k = q.value.trim().toLowerCase();
-  const rows = files.filter(f => f.name.toLowerCase().includes(k));
+  const rows = files.filter(f => f.path.toLowerCase().includes(k));
   list.replaceChildren();
   if (!rows.length) {
     const li = document.createElement('li');
@@ -54,13 +55,24 @@ function render() {
     list.append(li);
     return;
   }
+  let lastDir = null;
   for (const f of rows) {
+    const i = f.path.lastIndexOf('/');
+    const dir = i < 0 ? '' : f.path.slice(0, i);
+    const base = f.path.slice(i + 1);
+    if (dir !== lastDir) {
+      lastDir = dir;
+      if (dir) {
+        const h = document.createElement('li');
+        h.className = 'dir'; h.textContent = '📂 ' + dir;
+        list.append(h);
+      }
+    }
     const li = document.createElement('li');
-    const name = document.createElement('span'); name.className = 'name'; name.textContent = f.name;
-    const meta = document.createElement('span'); meta.className = 'meta';
-    meta.textContent = fmtSize(f.size);
+    const name = document.createElement('span'); name.className = 'name'; name.textContent = base;
+    const meta = document.createElement('span'); meta.className = 'meta'; meta.textContent = fmtSize(f.size);
     const a = document.createElement('a'); a.className = 'btn'; a.textContent = '다운로드';
-    a.href = '공유폴더/' + encodeURIComponent(f.name); a.download = f.name;
+    a.href = '공유폴더/' + f.path.split('/').map(encodeURIComponent).join('/'); a.download = base;
     li.append(name, meta, a);
     list.append(li);
   }
