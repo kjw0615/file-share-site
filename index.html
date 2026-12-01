@@ -58,7 +58,7 @@ function render() {
     const li = document.createElement('li');
     const name = document.createElement('span'); name.className = 'name'; name.textContent = f.name;
     const meta = document.createElement('span'); meta.className = 'meta';
-    meta.textContent = fmtSize(f.size) + ' · ' + new Date(f.modified).toLocaleDateString('ko-KR');
+    meta.textContent = fmtSize(f.size);
     const a = document.createElement('a'); a.className = 'btn'; a.textContent = '다운로드';
     a.href = '공유폴더/' + encodeURIComponent(f.name); a.download = f.name;
     li.append(name, meta, a);
